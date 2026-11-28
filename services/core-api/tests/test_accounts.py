@@ -69,6 +69,9 @@ class _Users:
     async def find(self, email):
         return self.by_email.get(email.strip().lower())
 
+    async def create(self, email, password):
+        return self.add(email.strip().lower(), password)
+
     async def by_id(self, user_id):
         return next((u for u in self.by_email.values() if u["_id"] == user_id), None)
 
@@ -216,3 +219,45 @@ async def test_tokens_issued_before_a_reset_stop_working(world):
     with pytest.raises(Exception) as caught:
         await current_user(f"Bearer {old}", settings, users)
     assert getattr(caught.value, "status_code", None) == 401
+
+
+# ── Invite-only sign-up ──────────────────────────────────────────────────────
+
+
+def _register(client, email):
+    return client.post("/auth/register", json={"email": email, "password": PASSWORD})
+
+
+def test_sign_up_is_open_when_no_list_is_set(world):
+    client, *_ = world
+    assert _register(client, "anyone@example.com").status_code == 201
+
+
+def test_a_listed_email_may_sign_up_and_others_may_not(world):
+    client, users, *_ = world
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        jwt_secret=SECRET, signup_emails="Friend@Example.com, other@example.com")
+    assert _register(client, "friend@example.com").status_code == 201
+    refused = _register(client, "stranger@example.com")
+    assert refused.status_code == 403
+    assert "invite only" in refused.json()["detail"]
+    assert "stranger@example.com" not in users.by_email
+
+
+def test_an_admin_may_always_sign_up(world):
+    client, *_ = world
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        jwt_secret=SECRET, signup_emails="friend@example.com", admin_emails="boss@example.com")
+    assert _register(client, "boss@example.com").status_code == 201
+
+
+def test_the_forwarded_address_is_the_one_our_proxy_appended():
+    """A caller can send its own X-Forwarded-For; the proxy appends the real
+    address after it, so keying on the first entry let anyone pick a key."""
+    from starlette.requests import Request
+
+    scope = {"type": "http", "client": ("127.0.0.1", 5000),
+             "headers": [(b"x-forwarded-for", b"6.6.6.6, 203.0.113.7")]}
+    request = Request(scope)
+    assert rl.client_address(request, trust_forwarded_for=True) == "203.0.113.7"
+    assert rl.client_address(request, trust_forwarded_for=False) == "127.0.0.1"

@@ -86,10 +86,14 @@ limiter = RateLimiter()
 
 def client_address(request: Request, trust_forwarded_for: bool) -> str:
     """The caller's address. ``X-Forwarded-For`` only when a proxy we run set it:
-    trusted from the open internet it would let anyone pick their own key."""
+    trusted from the open internet it would let anyone pick their own key.
+
+    The last entry, not the first: proxies append the address they saw, so the
+    first entry is whatever the caller chose to send and only the last was
+    written by our own proxy (Caddy, or Tailscale Funnel on the Mac)."""
     if trust_forwarded_for:
         forwarded = request.headers.get("x-forwarded-for", "")
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
+        last = forwarded.split(",")[-1].strip()
+        if last:
+            return last
     return request.client.host if request.client else "unknown"
