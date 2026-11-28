@@ -1708,3 +1708,7 @@ input { background: var(--panel-soft); }
 .live-result { margin: 0 0 10px; padding-left: 0; list-style: none; columns: 2; font-size: 14px; }
 .live-result li { padding: 3px 0; break-inside: avoid; }
 @media (max-width: 640px) { .live-result { columns: 1; } }
+.pit-calls { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.pit-calls li { padding: 5px 0; border-bottom: 1px solid var(--border, rgba(255,255,255,0.08)); }
+.pit-calls li:last-child { border-bottom: 0; }
+.pit-calls .num { display: inline-block; min-width: 3.2em; }

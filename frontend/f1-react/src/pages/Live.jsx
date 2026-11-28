@@ -168,6 +168,7 @@ function Replay({ season, round }) {
       </Panel>
 
       <CarsTable frame={now} season={season} />
+      <PitCalls frame={now} />
 
       {atEnd && (
         <Panel title="How it finished" subtitle="The official result">
@@ -294,6 +295,46 @@ function CarsTable({ frame, season }) {
 }
 
 /**
+ * Who is likely to stop in the next few laps, and who could undercut the car
+ * ahead. Read off the same stop model the simulator races with; it changes
+ * nothing in the chances above.
+ */
+function PitCalls({ frame }) {
+  const calls = (frame.pit_calls || [])
+    .filter((c) => c.chance >= 0.2 || c.undercut_on)
+    .slice(0, 6)
+  if (!frame.pit_calls?.length) return null
+  return (
+    <Panel title="Pit calls" subtitle="Chance of stopping in the next 3 laps">
+      {calls.length === 0 ? (
+        <p className="muted small">Nobody is likely to stop in the next three laps.</p>
+      ) : (
+        <ul className="pit-calls">
+          {calls.map((c) => (
+            <li key={c.driver}>
+              <span className="num">{pct(c.chance)}</span>{' '}
+              <strong>{c.driver}</strong>
+              <span className="muted small">
+                {' '}P{c.position}
+                {c.compound ? ` · ${c.compound.toLowerCase()} ${c.tyre_age} laps` : ''}
+                {c.next_compound ? ` → ${c.next_compound.toLowerCase()}` : ''}
+                {c.must_stop ? ' · still owes a stop' : ''}
+              </span>
+              {c.undercut_on && (
+                <div className="small">
+                  Undercut threat on {c.undercut_on}: {c.gap_ahead.toFixed(1)}s behind,
+                  a new tyre is worth about {c.undercut_gain.toFixed(1)}s.
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+/**
  * The race the live feed is following, as it happens. Frames arrive over a
  * server-sent event stream, one per lap; a dropped connection reconnects by
  * itself and resumes after the last lap it had. Renders nothing when no race
@@ -355,6 +396,7 @@ function LiveStream({ initial }) {
         </p>
       </Panel>
       {now && <CarsTable frame={now} season={race.season} />}
+      {now && <PitCalls frame={now} />}
       {race.finished && race.season && race.round && (
         <Panel title="Chequered flag" subtitle={`The last forecast was made after lap ${now?.lap ?? '?'}`}>
           <p className="small">
