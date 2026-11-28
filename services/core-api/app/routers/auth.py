@@ -58,6 +58,13 @@ async def register(
     key = "register:" + rl.client_address(http, settings.trust_forwarded_for)
     rl.limiter.check({key: rl.REGISTER_PER_ADDRESS})
     rl.limiter.hit(key)
+    if not settings.may_register(request.email):
+        # Saying so plainly is fine: the list is short and the person was
+        # invited or was not; nothing here confirms an existing account.
+        raise HTTPException(
+            status_code=403,
+            detail="Sign-up is invite only. Ask the site owner to add your email.",
+        )
     try:
         user = await users.create(request.email, request.password)
     except EmailAlreadyRegistered as exc:

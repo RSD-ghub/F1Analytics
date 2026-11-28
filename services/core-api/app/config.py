@@ -66,9 +66,10 @@ class Settings(ServiceSettings):
     # call per turn), "off" looks nothing up. See services/bernie_lookups.py.
     bernie_lookups: str = "rules"
 
-    # Behind Caddy in production, every request arrives from the proxy's
-    # address; set this so rate limits key on the real client. Leave it off
-    # when core-api is reachable directly, or callers can pick their own key.
+    # Behind a proxy (Caddy in production, Tailscale Funnel on the Mac), every
+    # request arrives from the proxy's address; set this so rate limits key on
+    # the real client. Leave it off when core-api is reachable directly, or
+    # callers can pick their own key.
     trust_forwarded_for: bool = False
 
     # Accounts allowed to run the site's own controls (today: connecting the
@@ -77,8 +78,18 @@ class Settings(ServiceSettings):
     admin_emails: str = ""
 
     def is_admin(self, email: str) -> bool:
-        wanted = {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
-        return bool(email) and email.strip().lower() in wanted
+        return _listed(email, self.admin_emails)
+
+    # Who may create an account. Comma-separated emails, case ignored; admins
+    # are always allowed. Empty means anyone, which is right on a laptop and
+    # wrong once the site has a public link (a stranger's account spends the
+    # Bernie budget like anyone's).
+    signup_emails: str = ""
+
+    def may_register(self, email: str) -> bool:
+        if not self.signup_emails.strip():
+            return True
+        return _listed(email, self.signup_emails) or self.is_admin(email)
 
     # Password reset email. Without SMTP_HOST the link is logged instead,
     # which is fine on a laptop and wrong on a public deployment.
@@ -94,6 +105,11 @@ class Settings(ServiceSettings):
     # no key. Empty URL turns the panel off (for a host with no egress).
     weather_forecast_url: str = "https://api.open-meteo.com/v1/forecast"
     weather_timeout_seconds: float = 5.0
+
+
+def _listed(email: str, csv: str) -> bool:
+    wanted = {e.strip().lower() for e in csv.split(",") if e.strip()}
+    return bool(email) and email.strip().lower() in wanted
 
 
 @lru_cache
