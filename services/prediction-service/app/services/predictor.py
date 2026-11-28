@@ -36,7 +36,7 @@ from app.models.schemas import (
     sprint_points_positions,
 )
 from app.services import features as feature_builder
-from app.services import race_simulation
+from app.services import entry_lists, race_simulation
 from app.services.neural_model import SIMULATION_RUNS
 from app.services.ingestion_client import (
     GridSlot,
@@ -403,6 +403,7 @@ class Predictor:
             grid=grid,
             quali_history=quali_history,
             practice=practice,
+            entry_list=entry_lists.load(season),
         )
         # A grid we had to infer from qualifying classification is not the grid.
         # Recorded on the prediction so a penalty-weekend forecast is

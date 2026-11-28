@@ -1,0 +1,3 @@
+{
+  "_comment": "Announced line-ups by season, read only before a season's first result. See app/services/entry_lists.py. Add \"2027\": {\"Driver\": \"Team\", ...} once the line-up is announced."
+}

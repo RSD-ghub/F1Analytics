@@ -53,6 +53,7 @@ def build_snapshot(
     practice: Optional[Sequence[PracticePace]] = None,
     race_pace_gaps: Optional[Dict] = None,
     ratings: Optional[Dict] = None,
+    entry_list: Optional[Dict[str, str]] = None,
 ) -> FeatureSnapshot:
     """Build the feature set for one forecast.
 
@@ -65,6 +66,11 @@ def build_snapshot(
     is cut here at the target round exactly as results are. ``ratings`` is
     ``ratings.ratings_by_race``; only the entry going into the target race is
     read, which holds nothing from it or after.
+
+    ``entry_list`` (driver -> team) is the season's announced line-up. It is
+    used only before the season's first race has a result and before the grid
+    is known, where the fallback would otherwise be last season's final
+    line-up: wrong for every driver who changed team and blind to rookies.
     """
     history = _point_in_time(results, season, target_round)
     pace_gaps = race_pace.restrict(race_pace_gaps, season, target_round)
@@ -85,7 +91,7 @@ def build_snapshot(
     form_quali, form_finish = team_form.form_before(
         history, quali_gaps, season, target_round)
 
-    field = _entry_list(history, season, grid if use_grid else None)
+    field = _entry_list(history, season, grid if use_grid else None, entry_list)
     # `effective` prefers the confirmed grid and falls back to qualifying
     # classification; `build_snapshot` does not decide whether that fallback is
     # acceptable — the predictor flags it on the prediction.
@@ -156,6 +162,7 @@ def _entry_list(
     history: Sequence[RaceResult],
     season: int,
     grid: Optional[Sequence[GridSlot]],
+    announced: Optional[Dict[str, str]] = None,
 ) -> Dict[str, str]:
     """Who is racing, as best we can know before the race.
 
@@ -167,6 +174,10 @@ def _entry_list(
         return {slot.driver: slot.team for slot in grid}
 
     this_season = [row for row in history if row.season == season]
+    if not this_season and announced:
+        # The season's announced line-up beats last year's final race, which
+        # has every team change wrong and no rookies.
+        return dict(announced)
     if not this_season:
         # Round 1 with no prior season data at all.
         recent = sorted(history, key=lambda r: (r.season, r.round), reverse=True)
