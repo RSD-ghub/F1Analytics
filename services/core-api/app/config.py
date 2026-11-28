@@ -23,6 +23,11 @@ class Settings(ServiceSettings):
     #: A race replay simulates every lap of a Grand Prix the first time it is
     #: asked for: tens of seconds, not the usual sub-second read.
     live_replay_timeout_seconds: float = 180.0
+    #: Race replays and simulations per caller address per window. They need no
+    #: sign-in and a new combination keeps prediction-service busy for tens of
+    #: seconds, in the process that also locks forecasts. 0 turns it off.
+    heavy_requests_per_window: int = 30
+    heavy_window_seconds: float = 600.0
 
     # Auth. jwt_secret has no usable default on purpose — a weak signing key is
     # worse than a missing one, so it must be supplied via the environment.

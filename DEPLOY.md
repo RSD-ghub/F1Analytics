@@ -64,6 +64,24 @@ it Bernie degrades cleanly and the rest of the product is unaffected.
 
 Do not carry `ANTHROPIC_API_KEY` over. Nothing reads it any more.
 
+### Rotating secrets
+
+Every secret on the server is new and is made on the server. None is copied
+from the Mac's `.env`, and none is pasted into a chat, a ticket or a terminal
+session someone else can read:
+
+| Secret | What to do |
+|---|---|
+| `JWT_SECRET` | New, made on the box (above). Different from the Mac's, so a token from one never works on the other. |
+| `MONGO_PASSWORD` | New, made on the box (above). Set before the first start: Mongo creates the root user from it once and ignores a later change. |
+| `TINKER_API_KEY` | A separate key for the server, so it can be revoked without breaking the Mac. |
+| `ANTHROPIC_API_KEY` | Revoke the old key in its console, even though nothing reads it. |
+| `SMTP_PASSWORD` | An app password made for this server only. |
+| F1TV | Never in `.env`. After the first start, sign in on the site as an `ADMIN_EMAILS` account and use Connect F1TV on the Data health page. The token lives in the `f1tv_token` volume, so a redeploy keeps it. It still expires every ~4 days. |
+
+To rotate `JWT_SECRET` later, change it and restart core-api. Every session
+is signed out. That is the point.
+
 ---
 
 ## 3. Start
@@ -73,6 +91,18 @@ from the host, so give that user write access before the first start:
 
 ```bash
 mkdir -p fastf1-data && sudo chown -R 10001:10001 fastf1-data
+```
+
+The live-feed recordings and the F1TV token are on named volumes
+(`live_recordings`, `f1tv_token`), which take their owner from the image, so
+they need nothing here.
+
+Then check everything above in one go. It changes nothing and exits non-zero
+while something is still missing: the `.env` values, folder ownership, DNS
+pointing at this box, the compose file parsing, and ports 80/443 being free.
+
+```bash
+scripts/deploy_preflight.sh
 ```
 
 ```bash
@@ -93,7 +123,19 @@ curl -I https://$DOMAIN/                       # 200
 curl -sS https://$DOMAIN/api/health            # {"status":"ok",...}
 nc -z -w3 $DOMAIN 27017 && echo "DATABASE IS EXPOSED — STOP" || echo "database not reachable (correct)"
 nc -z -w3 $DOMAIN 8000  && echo "core-api directly exposed — STOP" || echo "core-api internal (correct)"
+curl -s -o /dev/null -w "%{http_code}\n" https://$DOMAIN/api/docs   # 404: API docs hidden (ENVIRONMENT=production)
+curl -sI https://$DOMAIN/ | grep -i cache-control               # no-cache: a redeploy reaches phones at once
 ```
+
+### Before switching the security policy to enforcing
+
+The Content-Security-Policy in `Caddyfile` ships report-only, so a mistake
+in it blocks nothing. Open the site in a desktop browser with the console
+open and go through Home (headshots and the globe), a race weekend, the blog,
+Track record, Live and Bernie. Look for "Content-Security-Policy" reports. With
+none, rename the header to `Content-Security-Policy` in `Caddyfile` and run
+`docker compose -f docker-compose.prod.yml restart caddy`. With some, add the
+origin each report names and look again.
 
 ---
 
@@ -217,6 +259,12 @@ forecast rather than one per reader.
 
 Set both in `.env`. `0` disables a limit, which is fine locally and reckless in
 public.
+
+**Race replays and simulations are throttled.** They need no sign-in, and a
+new one keeps prediction-service busy for tens of seconds, in the process
+that also locks forecasts. core-api allows `HEAVY_REQUESTS_PER_WINDOW` (default
+30) per address every 10 minutes and answers 429 after that. Reading the site
+normally uses a handful.
 
 **Registration is open but throttled.** Login, register and password reset are
 rate limited per address in memory (`services/rate_limit.py`), which resets on a

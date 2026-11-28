@@ -63,7 +63,15 @@
 		# blog, a weekend, the globe and the track record with the console open
 		# and seeing no violations. Both headers may be served at once if you
 		# want to enforce a known-good policy while testing a stricter one.
-		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		#
+		# Added 28 Nov 2026 from the code, for features built after the blog
+		# was measured: driver headshots (lib/headshots.js) fetch OpenF1's
+		# entry list from api.openf1.org and load the photographs from
+		# media.formula1.com; the globe (Globe.jsx) fetches its coastline from
+		# cdn.jsdelivr.net. Without these three the policy would blank every
+		# headshot and the globe once enforced. The PWA manifest and service
+		# worker are same-origin, so 'self' covers them.
+		Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://upload.wikimedia.org https://thumb.wikimedia.org https://media.formula1.com; connect-src 'self' https://api.openf1.org https://cdn.jsdelivr.net; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY

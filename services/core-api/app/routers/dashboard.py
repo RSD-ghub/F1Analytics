@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from app.config import Settings, get_settings
 from app.models.schemas import HealthSummary, SystemStatus
 from app.routers.blog import WINDOW_PREFERENCE, race_scores
+from app.services import rate_limit as rl
 from app.services import weather
 from app.services.downstream import DownstreamUnavailable, ServiceClient, gather_optional
 from f1_common import streams
@@ -195,6 +196,21 @@ async def next_race(settings: Settings = Depends(get_settings)) -> NextRaceView:
     )
 
 
+def limit_heavy(request: Request, settings: Settings = Depends(get_settings)) -> None:
+    """429 once one address has asked for too many replays or simulations.
+
+    Counted per request rather than per new combination: core-api cannot see
+    whether prediction-service has the answer cached, and a page asks once, so
+    the budget is far above what reading the site uses.
+    """
+    if settings.heavy_requests_per_window <= 0:
+        return
+    key = "heavy:" + rl.client_address(request, settings.trust_forwarded_for)
+    limit = rl.Limit(settings.heavy_requests_per_window, settings.heavy_window_seconds)
+    rl.limiter.check({key: limit})
+    rl.limiter.hit(key)
+
+
 def _simulation_params(weekend: Dict[str, Any]) -> Dict[str, str]:
     """The weekend's circuit and name, so prediction-service builds the same
     circuit features the final-grid lock does without looking them up again."""
@@ -203,7 +219,7 @@ def _simulation_params(weekend: Dict[str, Any]) -> Dict[str, str]:
     }
 
 
-@router.get("/race-simulation/{season}/{round_number}")
+@router.get("/race-simulation/{season}/{round_number}", dependencies=[Depends(limit_heavy)])
 async def race_simulation(
     season: int,
     round_number: int,
@@ -219,7 +235,7 @@ async def race_simulation(
     )
 
 
-@router.get("/live-replay/{season}/{round_number}")
+@router.get("/live-replay/{season}/{round_number}", dependencies=[Depends(limit_heavy)])
 async def live_replay(
     season: int,
     round_number: int,

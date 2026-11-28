@@ -16,8 +16,15 @@ COPY services/ingestion-service/app /app/app
 
 # Run as an unprivileged user: a compromised dependency or request handler
 # then cannot change the installed code or packages.
+#
+# Every folder the service writes is created here and handed to that user,
+# because a named volume mounted over a folder takes the folder's owner from
+# the image: the live feed's recordings, and FastF1's user-data folder, where
+# it keeps the F1TV token. Created by root at mount time instead, the first
+# live race would fail to record and F1TV could never be connected.
 RUN useradd --create-home --uid 10001 --user-group app \
-    && mkdir -p /data/fastf1 && chown app:app /data/fastf1
+    && mkdir -p /data/fastf1 /data/live-recordings /home/app/.local/share/fastf1 \
+    && chown -R app:app /data/fastf1 /data/live-recordings /home/app/.local
 USER app
 
 EXPOSE 8001

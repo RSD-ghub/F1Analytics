@@ -1,13 +1,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # F1 Analytics — Frontend Dockerfile (multi-stage)
 #
-# Stage 1 (build):   Node 20 builds the Vite/React bundle into /app/dist
+# Stage 1 (build):   Node 22 builds the Vite/React bundle into /app/dist
 # Stage 2 (runtime): nginx serves the static bundle. It does not proxy; Caddy
 #                    routes /api/* to core-api before anything reaches here.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: Node build ───────────────────────────────────────────────────────
-FROM node:20-alpine AS build
+# Node 22, as CI uses: Node 20 left support in April 2026 and Vite 8 needs
+# 20.19 or newer anyway.
+FROM node:22-alpine AS build
 
 WORKDIR /app
 

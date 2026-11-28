@@ -59,11 +59,23 @@ async def lifespan(_: FastAPI):
     db.close()
 
 
+def docs_urls(environment: str) -> dict:
+    """Swagger, ReDoc and the schema, only off the public deployment.
+
+    In production they would hand anyone a map of every route and parameter,
+    the admin ones included. On the Mac and in tests they stay where they were.
+    """
+    if environment.lower() == "production":
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {}
+
+
 app = FastAPI(
     title="F1 Core API",
     version="0.1.0",
     description="Auth, aggregation, and the Bernie strategist layer.",
     lifespan=lifespan,
+    **docs_urls(settings.environment),
 )
 app.add_middleware(RequestIdMiddleware, service=settings.service_name)
 

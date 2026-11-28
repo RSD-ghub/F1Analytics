@@ -39,6 +39,11 @@ class RateLimiter:
         cutoff = self._clock() - limit.window_seconds
         while hits and hits[0] <= cutoff:
             hits.popleft()
+        if not hits:
+            # Forget an address once its window is empty. On a public
+            # deployment every visitor gets a key, and none of them should
+            # stay in memory for the life of the process.
+            del self._hits[key]
         return hits
 
     def retry_after(self, key: str, limit: Limit) -> Optional[int]:
@@ -61,7 +66,7 @@ class RateLimiter:
             wait = max(waits)
             raise HTTPException(
                 status_code=429,
-                detail="too many attempts; try again in {} minute{}".format(
+                detail="too many requests; try again in {} minute{}".format(
                     math.ceil(wait / 60), "" if wait <= 60 else "s"
                 ),
                 headers={"Retry-After": str(wait)},
