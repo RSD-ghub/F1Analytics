@@ -25,6 +25,17 @@
 x-data-stores: &data_stores
   MONGO_URI: "mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin"
   REDIS_URL: "redis://redis:6379/0"
+  # Hides core-api's /docs and /openapi.json; the others are not reachable.
+  ENVIRONMENT: "production"
+  LOG_FORMAT: "${LOG_FORMAT:-text}"
+
+# The ntfy topic. scoring-service sends the watchdog's warnings; prediction and
+# ingestion send race-weekend news (forecast locked, live feed on) unless
+# NOTIFY_RACE_EVENTS is false.
+x-alerts: &alerts
+  ALERT_WEBHOOK_URL: "${ALERT_WEBHOOK_URL:-}"
+  ALERT_WEBHOOK_FORMAT: "${ALERT_WEBHOOK_FORMAT:-text}"
+  NOTIFY_RACE_EVENTS: "${NOTIFY_RACE_EVENTS:-true}"
 
 services:
 
@@ -91,11 +102,18 @@ services:
     restart: unless-stopped
     expose: ["8001"]
     environment:
-      <<: *data_stores
+      <<: [*data_stores, *alerts]
       MONGO_DATABASE: "f1_ingestion"
       DATASET_ROOT: "/data/fastf1"
+      LIVE_RECORDINGS_DIR: "/data/live-recordings"
     volumes:
       - ./fastf1-data:/data/fastf1
+      # Every live race is recorded so it can be replayed; kept across deploys.
+      - live_recordings:/data/live-recordings
+      # FastF1 keeps the F1TV token in its user-data folder. Inside the image
+      # a redeploy would sign F1TV out (and a token lasts only ~4 days anyway,
+      # so losing one on the Friday of a race weekend loses the live feed).
+      - f1tv_token:/home/app/.local/share/fastf1
     depends_on:
       mongodb: {condition: service_healthy}
     healthcheck:
@@ -113,7 +131,7 @@ services:
     restart: unless-stopped
     expose: ["8002"]
     environment:
-      <<: *data_stores
+      <<: [*data_stores, *alerts]
       MONGO_DATABASE: "f1_prediction"
       INGESTION_SERVICE_URL: "http://ingestion-service:8001"
       MODEL_STATE_DIR: "/data/model"
@@ -143,9 +161,8 @@ services:
     restart: unless-stopped
     expose: ["8003"]
     environment:
-      <<: *data_stores
-      ALERT_WEBHOOK_URL: "${ALERT_WEBHOOK_URL:-}"
-      ALERT_WEBHOOK_FORMAT: "${ALERT_WEBHOOK_FORMAT:-text}"
+      <<: [*data_stores, *alerts]
+      ALERT_TIMEZONE: "${ALERT_TIMEZONE:-Asia/Kolkata}"
       MONGO_DATABASE: "f1_scoring"
       INGESTION_SERVICE_URL: "http://ingestion-service:8001"
       PREDICTION_SERVICE_URL: "http://prediction-service:8002"
@@ -188,6 +205,9 @@ services:
       # number of callers stops being one.
       BERNIE_CALLS_PER_USER_PER_DAY: "${BERNIE_CALLS_PER_USER_PER_DAY:-20}"
       BERNIE_CALLS_PER_DAY: "${BERNIE_CALLS_PER_DAY:-500}"
+      # Race replays and simulations per address per 10 minutes (no sign-in
+      # needed, and each new one keeps prediction-service busy for seconds).
+      HEAVY_REQUESTS_PER_WINDOW: "${HEAVY_REQUESTS_PER_WINDOW:-30}"
     depends_on:
       mongodb: {condition: service_healthy}
     healthcheck:
@@ -213,5 +233,7 @@ services:
 volumes:
   model_data:
   mongo_data:
+  live_recordings:
+  f1tv_token:
   caddy_data:
   caddy_config:
