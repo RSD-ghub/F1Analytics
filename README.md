@@ -140,11 +140,14 @@ Tailscale on the Mac and the phone and sign both in to the same account, then
 on the Mac:
 
 ```bash
-tailscale serve --bg 5173   # https://<mac-name>.<tailnet>.ts.net on your devices only
+tailscale serve --bg 'http://[::1]:5173'   # https://<mac-name>.<tailnet>.ts.net on your devices only
 tailscale serve status      # the address to open on the phone
 tailscale serve reset       # stop sharing
 ```
 
+Vite listens on `[::1]` (IPv6 localhost), so the target is spelled out: a bare
+`5173` makes Tailscale try 127.0.0.1 and the phone gets a 502. The first run
+prints a link to switch Serve on for the tailnet; open it once and run again.
 Only the frontend is shared; it proxies `/api` to core-api on the Mac, so login
 and every check work as on the Mac. In Safari, Share → Add to Home Screen gives
 it an app icon and opens it full screen, like an app (the manifest and icons
