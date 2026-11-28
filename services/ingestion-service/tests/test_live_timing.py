@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from app.services import live_feed
+from app.services import live_feed, live_timing
 from app.services.live_timing import LiveTiming, gap_seconds, lap_seconds, merge, parse_line
 
 
@@ -127,6 +127,31 @@ def test_each_lap_keeps_the_gap_the_screen_showed_at_the_line():
     assert timing.laps["1"][1]["gap_to_leader"] == 0.0
     assert timing.laps["4"][1]["gap_to_leader"] == pytest.approx(4.34)
     assert timing.laps["9"][1]["gap_to_leader"] is None
+
+
+def test_a_lapped_car_gets_its_gap_from_the_interval_to_the_car_ahead():
+    timing = LiveTiming(2026, 22)
+    timing.apply("TimingData", {"Lines": {
+        "1": {"NumberOfLaps": 40, "Position": "1", "GapToLeader": "LAP 41"},
+        "4": {"NumberOfLaps": 40, "Position": "2", "GapToLeader": "+71.200",
+              "IntervalToPositionAhead": {"Value": "+71.200"}},
+        "9": {"NumberOfLaps": 39, "Position": "3", "GapToLeader": "1L",
+              "IntervalToPositionAhead": {"Value": "+20.500"}},
+        "11": {"NumberOfLaps": 39, "Position": "4", "GapToLeader": "1L",
+               "IntervalToPositionAhead": {"Value": "+3.100"}},
+        "14": {"NumberOfLaps": 38, "Position": "5", "GapToLeader": "2L",
+               "IntervalToPositionAhead": {"Value": "1L"}},
+    }})
+    assert timing.laps["9"][39]["gap_to_leader"] == pytest.approx(91.7)
+    assert timing.laps["11"][39]["gap_to_leader"] == pytest.approx(94.8)
+    # A lap-long interval breaks the chain: back to the estimate.
+    assert timing.laps["14"][38]["gap_to_leader"] is None
+
+
+def test_interval_seconds():
+    assert live_timing.interval_seconds({"Value": "+1.234"}) == pytest.approx(1.234)
+    assert live_timing.interval_seconds({"Value": "1L"}) is None
+    assert live_timing.interval_seconds(None) is None
 
 
 def test_a_lap_time_arriving_late_fills_its_lap():

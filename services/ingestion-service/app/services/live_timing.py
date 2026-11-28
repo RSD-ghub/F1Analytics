@@ -134,6 +134,37 @@ def gap_seconds(text: Any, position: int = 0) -> Optional[float]:
         return None
 
 
+def interval_seconds(entry: Any) -> Optional[float]:
+    """``IntervalToPositionAhead`` -> seconds; None for a lap ("1L") or blank."""
+    value = entry.get("Value") if isinstance(entry, dict) else entry
+    return gap_seconds(value, position=0)
+
+
+def screen_gap(lines: Mapping[str, Any], car: str, depth: int = 0) -> Optional[float]:
+    """A car's gap to the leader in seconds, as the timing screen shows it.
+
+    ``GapToLeader`` reads "1L" for a lapped car, which used to leave the gap to
+    be estimated from summed lap times. The screen still shows its interval to
+    the car ahead in seconds, so a lapped car's gap is the car ahead's gap
+    plus that interval, chained back to the first car with a gap in seconds.
+    None when the chain breaks (a lap-long interval, or no car ahead).
+    """
+    entry = lines.get(car) or {}
+    position = _int(entry.get("Position"), 0)
+    direct = gap_seconds(entry.get("GapToLeader"), position)
+    if direct is not None or position <= 1 or depth > 25:
+        return direct
+    interval = interval_seconds(entry.get("IntervalToPositionAhead"))
+    if interval is None:
+        return None
+    ahead = next((k for k, v in lines.items()
+                  if isinstance(v, dict) and _int(v.get("Position"), 0) == position - 1), None)
+    if ahead is None:
+        return None
+    base = screen_gap(lines, ahead, depth + 1)
+    return None if base is None else base + interval
+
+
 def _int(value: Any, default: int = 0) -> int:
     try:
         return int(value)
@@ -191,6 +222,7 @@ class LiveTiming:
         if not isinstance(lines, dict):
             return
         before = (self.state.get("TimingData") or {}).get("Lines") or {}
+        after = merge(before, lines)
         for car, change in lines.items():
             if not isinstance(change, dict):
                 continue
@@ -210,8 +242,7 @@ class LiveTiming:
                         "position": _int(now.get("Position"), 0),
                         # Measured at the line, like the timing screen; only
                         # for the lap just completed.
-                        "gap_to_leader": (gap_seconds(now.get("GapToLeader"),
-                                                      _int(now.get("Position"), 0))
+                        "gap_to_leader": (screen_gap(after, car)
                                           if number == done else None),
                         "compound": compound,
                         "stint": stint,

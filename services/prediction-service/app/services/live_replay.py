@@ -195,8 +195,13 @@ def lap_frame(
                                   retired.mean(axis=0), profile)
         win, podium = network.predict(x, sim_win, sim_podium, ~state.retired)
         corrected = True
-    return (_frame(lap, names, teams, positions, retired, state, _flag(state, messages),
-                   win, podium, corrected), wet_so_far)
+    frame = _frame(lap, names, teams, positions, retired, state, _flag(state, messages),
+                   win, podium, corrected)
+    # Who is likely to stop next, off the simulator's own stop model. Shown
+    # beside the forecast; it changes nothing in it.
+    from app.services.pit_calls import pit_calls
+    frame["pit_calls"] = pit_calls(state, profile, seed=seed + lap)
+    return frame, wet_so_far
 
 
 def build_replay(
