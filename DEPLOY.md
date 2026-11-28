@@ -4,11 +4,13 @@ One small VM running `docker-compose.prod.yml`. Caddy terminates TLS and is the
 only thing listening on the public interface; everything else — including the
 database — lives on the internal compose network.
 
-**The compose path has never been executed.** There is no Docker on the machine
-this was built on, so the images, the container network and the Caddy hop get
-their first real test on the host. Expect the first `up --build` to be the
-awkward part, and read the logs rather than assuming a healthy `docker ps` means
-the thing works.
+**The compose path was first run on 28 Nov 2026**, in a cloud test machine
+with `DOMAIN=localhost`: all eight containers built and came up healthy, the
+site and `/api/health` answered through Caddy, `/api/docs` was 404, and Mongo
+and the service ports were not reachable from the host. Not yet tested: a real
+Let's Encrypt certificate (needs a real domain), ingestion from FastF1 inside a
+container, and a 4 GB machine under load. Read the logs on the first real
+start rather than assuming a healthy `docker ps` means the thing works.
 
 ---
 
@@ -17,11 +19,28 @@ the thing works.
 A 2 vCPU / 4 GB instance is comfortable; 2 GB is tight once FastF1 is parsing a
 session. Debian or Ubuntu.
 
+On Ubuntu (including Oracle Cloud's Always Free ARM servers), one script does
+this section, the firewall, the clone and `.env`, then runs the preflight and
+starts the stack. Run it as the normal login user, not root:
+
 ```bash
-# On the VM, as root
-apt update && apt install -y docker.io docker-compose-plugin git
+scp scripts/server_setup.sh ubuntu@<server-ip>:      # from the Mac
+ssh -t ubuntu@<server-ip> bash server_setup.sh       # run again after each step it asks for
+```
+
+By hand instead:
+
+```bash
+# On the VM, as root. On Ubuntu the compose plugin package is docker-compose-v2;
+# docker-compose-plugin exists only in Docker's own apt repository.
+apt update && apt install -y docker.io docker-compose-v2 git
 systemctl enable --now docker
 ```
+
+**Oracle Cloud** blocks ports twice: in the subnet's security list (add ingress
+rules for TCP 80 and 443 from 0.0.0.0/0) and in the image's own iptables,
+which rejects everything but ssh. `server_setup.sh` opens the second; ufw is
+not used there because it fights Oracle's rules.
 
 Point an A record at the box **before** starting Caddy. Let's Encrypt validates
 by connecting back to the name, so a certificate cannot be issued for a host
@@ -141,8 +160,42 @@ origin each report names and look again.
 
 ## 4. Load the data
 
-The app starts empty. Ingestion runs through the service's own pipeline so it
-inherits the completeness guarantee.
+The app starts empty. There are two ways to fill it.
+
+### From the Mac (minutes, recommended)
+
+Copy the Mac's database across once, before anyone else uses the site. Run
+this **on the Mac**, from the repo folder, with the server's stack already up:
+
+```bash
+brew install mongodb-database-tools          # once, for mongodump
+scripts/copy_data_to_server.sh root@<server-ip>                    # repo in ~/f1
+scripts/copy_data_to_server.sh root@<server-ip> --remote-dir /srv/f1
+```
+
+It exports `f1_ingestion`, `f1_prediction`, `f1_core` and `f1_scoring`,
+uploads them over ssh and restores them into the server's Mongo, then restarts
+the services. The database password is read from the server's `.env` on the
+server. Accounts come across too, so you sign in with your Mac login (every
+session is new, because `JWT_SECRET` differs).
+
+It refuses to run against a server database that already has data, so a second
+run cannot overwrite forecasts the server has locked since. `--replace`
+overwrites; use it only before testers start. From then on the server fetches
+new sessions itself and the two copies drift apart, which is fine: the Mac is
+the backup, the server is what testers see.
+
+Model files are not copied, because they ship in the image from git. The
+script warns if the Mac has refitted ones that are not committed.
+
+Tested 28 Nov 2026 against this compose file (fresh stack, real mongodump and
+mongorestore, Mongo 7.0). FastF1's file cache (`fastf1-data/`) is not copied;
+the server rebuilds it as it needs sessions.
+
+### From scratch (hours)
+
+Ingestion runs through the service's own pipeline so it inherits the
+completeness guarantee.
 
 ```bash
 C="docker compose -f docker-compose.prod.yml exec ingestion-service"
