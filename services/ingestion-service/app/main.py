@@ -64,7 +64,7 @@ async def lifespan(_: FastAPI):
         news_minutes=settings.news_refresh_minutes,
         live_tick=(lambda: live_autostart.tick(
             get_store(), live_feed.get_feed(settings.live_recordings_dir),
-            settings.live_autostart_minutes))
+            settings.live_autostart_minutes, settings=settings))
         if settings.live_autostart_minutes > 0 else None,
     )
     yield

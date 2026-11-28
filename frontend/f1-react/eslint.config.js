@@ -23,4 +23,14 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  {
+    // Run by Node, not the browser: the Vite and Vitest configs and the
+    // dev-server /api check.
+    files: ['vite.config.js', 'vitest.config.js', 'apiCheck.js', '*.test.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    files: ['src/test/**', '**/*.test.{js,jsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

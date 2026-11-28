@@ -124,7 +124,10 @@ class LockScheduler:
         post_quali_hours: int,
         final_grid_minutes: int = 45,
         sprint_hours: int = 12,
+        settings=None,
     ) -> None:
+        #: For the "forecast locked" push (f1_common.notify); None sends none.
+        self._settings = settings
         self._predictor = predictor
         self._client = client
         self._leads = {
@@ -217,6 +220,10 @@ class LockScheduler:
                     "detail": str(exc)}
 
         logger.info("locked %s %s (%s)", key, window.value, reason)
+        if self._settings is not None:
+            from f1_common import notify
+
+            notify.race_event(self._settings, *locked_alert(weekend, window, prediction))
         return {
             "race": key,
             "window": window.value,
@@ -225,6 +232,31 @@ class LockScheduler:
             "prediction_id": prediction.prediction_id,
             "complete": prediction.data_quality.complete,
         }
+
+
+WINDOW_LABELS = {
+    LockWindow.PRE_QUALI: "pre-qualifying",
+    LockWindow.POST_QUALI: "post-qualifying",
+    LockWindow.FINAL_GRID: "final grid",
+    LockWindow.SPRINT: "sprint",
+}
+
+
+def locked_alert(weekend, window: LockWindow, prediction) -> tuple:
+    """(title, message) for a phone push when a forecast locks."""
+    name = weekend.race_name or "Round {}".format(weekend.round)
+    probabilities = list(prediction.driver_probabilities or [])
+    lines = []
+    if probabilities and any(p.p_win is not None for p in probabilities):
+        top = sorted(probabilities, key=lambda p: -(p.p_win or 0))[:3]
+        lines.append("Win: " + ", ".join("{} {:.0f}%".format(p.driver, 100 * (p.p_win or 0)) for p in top))
+    elif probabilities:
+        top = sorted(probabilities, key=lambda p: -(p.p_podium or 0))[:3]
+        lines.append("Podium: " + ", ".join("{} {:.0f}%".format(p.driver, 100 * (p.p_podium or 0)) for p in top))
+    if not prediction.data_quality.complete:
+        lines.append("Placed on incomplete data: " + (prediction.data_quality.notes or "see Data health"))
+    return ("{} forecast locked: {}".format(WINDOW_LABELS.get(window, window.value).capitalize(), name),
+            "\n".join(lines) or "Locked.")
 
 
 def start(scheduler_service: LockScheduler, interval_minutes: int) -> Optional[AsyncIOScheduler]:

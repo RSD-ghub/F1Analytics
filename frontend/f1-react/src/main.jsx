@@ -17,3 +17,11 @@ createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </StrictMode>,
 )
+
+// Installable on a phone (see public/sw.js: it caches nothing). Browsers allow
+// it only on https or localhost, which the Tailscale address is.
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}
