@@ -261,6 +261,11 @@ PACE_NETWORK_PATH = os.path.join(MODEL_STATE_DIR, PACE_NETWORK_FILE)
 LIVE_NETWORK_FILE = "live_network.json"
 LIVE_NETWORK_PATH = os.path.join(MODEL_STATE_DIR, LIVE_NETWORK_FILE)
 
+#: The wet-race corrector (``scripts/fit_wet_corrector.py``). Absent until one
+#: is fitted and written; used only once it says it passed its gate.
+WET_CORRECTOR_FILE = "live_wet_corrector.json"
+WET_CORRECTOR_PATH = os.path.join(MODEL_STATE_DIR, WET_CORRECTOR_FILE)
+
 
 def ensure_state_dir(state_dir: Optional[str] = None,
                      packaged_dir: Optional[str] = None) -> List[str]:

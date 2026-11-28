@@ -8,7 +8,10 @@ winning and of a podium moved, lap by lap, ending with the real result.
 
 The live network (``training/live_network.py``) corrects the win and podium
 chances when its artifact says it passed its gate, and never in the wet: it
-was trained on dry races and scored worse on the five wet ones.
+was trained on dry races and scored worse on the five wet ones. In the wet a
+separate, linear-only corrector (``scripts/fit_wet_corrector.py``) takes its
+place, but only once its own artifact says it beat the simulator alone on
+held-out wet races; until then wet laps show the simulator's chances.
 
 Nothing here writes anything. A replay is computed on request and cached in
 memory by the caller.
@@ -26,7 +29,7 @@ from app.services import live_forecast
 from app.services.ingestion_client import PitStop, RaceControlMessage, RaceLap, RaceResult
 from app.services.lap_simulation import LapSimulationParameters
 from app.services.live_state import WET_COMPOUNDS, RaceState, race_state
-from app.services.model import LIVE_NETWORK_PATH
+from app.services.model import LIVE_NETWORK_PATH, WET_CORRECTOR_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +67,36 @@ def cached_live_network():
     except (OSError, ValueError, KeyError) as exc:
         logger.warning("live network unreadable, replaying without it: %s", exc)
         return None, None
+
+
+def load_wet_corrector(path: str = WET_CORRECTOR_PATH):
+    """(corrector, artifact) when the artifact exists and passed its gate;
+    (None, artifact or None) otherwise."""
+    from app.training.live_network import LiveNetwork
+
+    resolved = os.path.abspath(path)
+    if not os.path.exists(resolved):
+        return None, None
+    with open(resolved) as handle:
+        artifact = json.load(handle)
+    if not artifact.get("enabled"):
+        logger.info("wet corrector present but not enabled")
+        return None, artifact
+    return LiveNetwork.from_dict(artifact["network"]), artifact
+
+
+@lru_cache(maxsize=1)
+def cached_wet_corrector():
+    """``load_wet_corrector`` once per process; a broken artifact means none."""
+    try:
+        return load_wet_corrector()
+    except (OSError, ValueError, KeyError) as exc:
+        logger.warning("wet corrector unreadable, wet laps uncorrected: %s", exc)
+        return None, None
+
+
+#: Passed as ``wet_corrector`` to mean "whatever the artifact says".
+FROM_ARTIFACT = object()
 
 
 def total_laps_of(laps: Sequence[RaceLap], results: Sequence[RaceResult]) -> int:
@@ -161,6 +194,7 @@ def lap_frame(
     wet_so_far: bool = False,
     retirement_race_k: Optional[float] = None,
     retirement_team_k: Optional[float] = None,
+    wet_corrector=FROM_ARTIFACT,
 ):
     """The forecast at the end of the leader's lap ``lap`` (0 = the grid),
     and whether anyone has run a wet tyre by then. Shared by the replay and
@@ -185,15 +219,21 @@ def lap_frame(
     # Off for the rest of the race once anyone has run a wet tyre: the
     # network was trained on dry races. Known live, as it is lap by lap.
     wet_so_far = wet_so_far or state.wet
+    if wet_corrector is FROM_ARTIFACT:
+        wet_corrector = cached_wet_corrector()[0]
+    corrector, columns = None, None
     if network is not None and not wet_so_far:
+        corrector, columns = network, live_network.features
+    elif wet_corrector is not None and wet_so_far:
+        corrector, columns = wet_corrector, live_network.wet_features
+    if corrector is not None:
         pace, _ = live_forecast.posterior_pace(
             live_forecast.prior_pace(strengths, params), state,
             params.race_day_sd, prior_laps)
         sim_win = ((positions == 1) & ~retired).mean(axis=0)
         sim_podium = ((positions <= PODIUM) & ~retired).mean(axis=0)
-        x = live_network.features(state, pace, positions.mean(axis=0),
-                                  retired.mean(axis=0), profile)
-        win, podium = network.predict(x, sim_win, sim_podium, ~state.retired)
+        x = columns(state, pace, positions.mean(axis=0), retired.mean(axis=0), profile)
+        win, podium = corrector.predict(x, sim_win, sim_podium, ~state.retired)
         corrected = True
     return (_frame(lap, names, teams, positions, retired, state, _flag(state, messages),
                    win, podium, corrected), wet_so_far)
@@ -215,6 +255,7 @@ def build_replay(
     network=None,
     retirement_race_k: Optional[float] = None,
     retirement_team_k: Optional[float] = None,
+    wet_corrector=FROM_ARTIFACT,
 ) -> Dict:
     """The whole timeline of one finished race. ``drivers`` are the race
     model's features for the field."""
@@ -230,7 +271,8 @@ def build_replay(
     for lap in replay_laps(total, step):
         frame, wet_so_far = lap_frame(
             drivers, strengths, profile, params, laps, pit_stops, messages, results,
-            lap, total, seed, runs, prior_laps, network, wet_so_far, **kwargs)
+            lap, total, seed, runs, prior_laps, network, wet_so_far,
+            wet_corrector=wet_corrector, **kwargs)
         frames.append(frame)
 
     actual = actual_places(names, results)

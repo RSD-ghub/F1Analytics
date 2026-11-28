@@ -35,6 +35,10 @@ from scipy.optimize import minimize
 from app.services.live_state import RaceState
 
 LIVE_NETWORK_VERSION = "live-net-v1"
+#: The wet-race corrector: the same residual shape with no hidden layer, so
+#: only a penalised linear correction is learnt from the few wet races there
+#: are (``scripts/fit_wet_corrector.py``).
+WET_CORRECTOR_VERSION = "wet-corrector-v1"
 
 FEATURES = (
     "distance_done",        # share of the race run
@@ -96,6 +100,26 @@ def features(state: RaceState, pace: np.ndarray, expected: np.ndarray,
         np.full(n, float(profile.get("orderliness", 0.78))),
     ]
     return np.column_stack(columns)
+
+
+#: The wet corrector's extra inputs (``wet_features``): the dry network's
+#: inputs plus what the simulator cannot see in the rain.
+WET_FEATURES = FEATURES + (
+    "on_wet_tyre",          # this car is on intermediates or wets now
+    "field_on_wet_tyres",   # share of the running field on them
+)
+
+
+def wet_features(state: RaceState, pace: np.ndarray, expected: np.ndarray,
+                 retire: np.ndarray, profile: Dict) -> np.ndarray:
+    """``features`` plus the two wet columns, for the wet-race corrector."""
+    from app.services.live_state import WET_COMPOUNDS
+
+    base = features(state, pace, expected, retire, profile)
+    on_wet = np.array([(c or "").upper() in WET_COMPOUNDS for c in state.compound], float)
+    running = ~np.asarray(state.retired, bool)
+    share = float(on_wet[running].mean()) if running.any() else 0.0
+    return np.column_stack([base, on_wet, np.full(len(on_wet), share)])
 
 
 class Sample:
