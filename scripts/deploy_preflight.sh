@@ -75,6 +75,7 @@ if [ -n "${MAC_JWT_SECRET:-}" ] && [ "$MAC_JWT_SECRET" = "$JWT_SECRET" ]; then
 fi
 
 # ── Should have ──────────────────────────────────────────────────────────────
+[ -n "$(value SIGNUP_EMAILS)" ] || fail "SIGNUP_EMAILS is empty: anyone with the link could create an account; list the testers' emails"
 [ -n "$(value ADMIN_EMAILS)" ] || warn "ADMIN_EMAILS is empty: nobody can connect F1TV on the Data health page"
 [ -n "$(value ALERT_WEBHOOK_URL)" ] || warn "ALERT_WEBHOOK_URL is empty: no watchdog or race-weekend pushes"
 [ -n "$(value SMTP_HOST)" ] || warn "SMTP_HOST is empty: password-reset links are only written to the log"

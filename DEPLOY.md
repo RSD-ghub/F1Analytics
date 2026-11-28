@@ -19,11 +19,28 @@ start rather than assuming a healthy `docker ps` means the thing works.
 A 2 vCPU / 4 GB instance is comfortable; 2 GB is tight once FastF1 is parsing a
 session. Debian or Ubuntu.
 
+On Ubuntu (including Oracle Cloud's Always Free ARM servers), one script does
+this section, the firewall, the clone and `.env`, then runs the preflight and
+starts the stack. Run it as the normal login user, not root:
+
 ```bash
-# On the VM, as root
-apt update && apt install -y docker.io docker-compose-plugin git
+scp scripts/server_setup.sh ubuntu@<server-ip>:      # from the Mac
+ssh -t ubuntu@<server-ip> bash server_setup.sh       # run again after each step it asks for
+```
+
+By hand instead:
+
+```bash
+# On the VM, as root. On Ubuntu the compose plugin package is docker-compose-v2;
+# docker-compose-plugin exists only in Docker's own apt repository.
+apt update && apt install -y docker.io docker-compose-v2 git
 systemctl enable --now docker
 ```
+
+**Oracle Cloud** blocks ports twice: in the subnet's security list (add ingress
+rules for TCP 80 and 443 from 0.0.0.0/0) and in the image's own iptables,
+which rejects everything but ssh. `server_setup.sh` opens the second; ufw is
+not used there because it fights Oracle's rules.
 
 Point an A record at the box **before** starting Caddy. Let's Encrypt validates
 by connecting back to the name, so a certificate cannot be issued for a host

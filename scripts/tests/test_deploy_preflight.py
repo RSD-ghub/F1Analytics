@@ -13,6 +13,7 @@ JWT_SECRET="{jwt}"
 MONGO_USER="f1"
 MONGO_PASSWORD="{mongo}"
 ADMIN_EMAILS="owner@deepu.test"
+SIGNUP_EMAILS="tester@deepu.test"
 ALERT_WEBHOOK_URL="https://ntfy.sh/some-topic"
 SMTP_HOST="smtp.deepu.test"
 PUBLIC_BASE_URL="https://f1.deepu.test"
@@ -72,3 +73,9 @@ def test_a_data_folder_owned_by_someone_else_fails(tmp_path):
     out = _run(tmp_path, GOOD, {"PREFLIGHT_UID": "10001"} if os.getuid() != 10001 else {"PREFLIGHT_UID": "0"})
     assert out.returncode == 1
     assert "chown -R 10001:10001" in out.stdout
+
+
+def test_open_sign_up_fails(tmp_path):
+    out = _run(tmp_path, GOOD.replace('SIGNUP_EMAILS="tester@deepu.test"\n', ""))
+    assert out.returncode == 1
+    assert "FAIL  SIGNUP_EMAILS" in out.stdout
