@@ -32,3 +32,10 @@ class ServiceSettings(BaseSettings):
     # Cache. Empty means off: every read goes to Mongo, which is how tests and
     # the bare-uvicorn dev setup run. See f1_common.cache.
     redis_url: str = ""
+
+    # Push alerts (f1_common.notify). The same webhook the watchdog uses; the
+    # race-weekend news ("forecast locked", "live feed on") can be turned off
+    # on its own.
+    alert_webhook_url: str = ""
+    alert_webhook_format: str = "text"
+    notify_race_events: bool = True

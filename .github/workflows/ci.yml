@@ -80,4 +80,5 @@ jobs:
           cache-dependency-path: frontend/f1-react/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build

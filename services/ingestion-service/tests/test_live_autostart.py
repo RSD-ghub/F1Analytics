@@ -123,3 +123,45 @@ def test_practice_is_read_after_each_session_ends():
     assert at(fp1 + timedelta(hours=3)) == [] and len(reads) == 2      # FP1 done
     assert at(fp2 + timedelta(hours=2)) == ["2026-21"]                # after FP2, again
     assert at(START + timedelta(days=3)) == []                        # long gone
+
+
+class Settings:
+    alert_webhook_url = "https://ntfy.example/topic"
+    alert_webhook_format = "text"
+    notify_race_events = True
+
+
+def test_a_push_goes_out_when_the_feed_starts_or_cannot(monkeypatch):
+    from f1_common import notify
+
+    sent = []
+
+    async def fake_send(url, title, message, body_format="text", timeout=5.0):
+        sent.append((url, title, message))
+        return True
+
+    monkeypatch.setattr(notify, "send", fake_send)
+    monkeypatch.setattr(live_feed, "f1tv_connected", lambda: True)
+
+    async def run(feed, settings):
+        result = await live_autostart.tick(Store(), feed, 10, now=START - timedelta(minutes=5),
+                                           settings=settings)
+        await asyncio.sleep(0)
+        return result
+
+    assert asyncio.run(run(Feed(), Settings()))
+    assert sent and sent[0][1] == "Live feed on: Las Vegas Grand Prix"
+
+    sent.clear()
+    live_autostart._started.clear()
+    monkeypatch.setattr(live_feed, "f1tv_connected", lambda: False)
+    asyncio.run(run(Feed(), Settings()))
+    assert sent and "connect F1TV" in sent[0][1]
+
+    sent.clear()
+    live_autostart._started.clear()
+    off = Settings()
+    off.notify_race_events = False
+    monkeypatch.setattr(live_feed, "f1tv_connected", lambda: True)
+    asyncio.run(run(Feed(), off))
+    assert sent == []

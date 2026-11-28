@@ -147,8 +147,13 @@ tailscale serve reset       # stop sharing
 
 Only the frontend is shared; it proxies `/api` to core-api on the Mac, so login
 and every check work as on the Mac. In Safari, Share → Add to Home Screen gives
-it an app icon. Alerts reach the phone already through the ntfy app subscribed
-to the `ALERT_WEBHOOK_URL` topic.
+it an app icon and opens it full screen, like an app (the manifest and icons
+are in `frontend/f1-react/public`). Alerts reach the phone through the ntfy app
+subscribed to the `ALERT_WEBHOOK_URL` topic. Besides the watchdog's warnings,
+the same topic gets race-weekend news: each forecast as it locks (with the
+predicted top three), the live feed starting ten minutes before lights out, and
+a nudge when it could not start because F1TV is not connected.
+`NOTIFY_RACE_EVENTS=false` keeps only the warnings.
 ---
 
 ## Getting data in

@@ -49,7 +49,7 @@ def due(weekends: Iterable[Dict[str, Any]], now: datetime,
 
 
 async def tick(store, feed: live_feed.LiveFeed, lead_minutes: int,
-               now: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+               now: Optional[datetime] = None, settings=None) -> Optional[Dict[str, Any]]:
     """Start the feed if a race is due and it has not been started yet."""
     if lead_minutes <= 0:
         return None
@@ -71,6 +71,10 @@ async def tick(store, feed: live_feed.LiveFeed, lead_minutes: int,
                    .format(weekend.get("race_name") or "{}-{}".format(*race)))
         if feed.error != message:
             logger.warning("live feed: %s", message)
+            if settings is not None:
+                from f1_common import notify
+
+                notify.race_event(settings, "Live feed not started: connect F1TV", message)
         feed.error = message
         return None
     try:
@@ -83,8 +87,19 @@ async def tick(store, feed: live_feed.LiveFeed, lead_minutes: int,
     logger.info("live feed: auto-starting %s-%s (%s)", race[0], race[1],
                 weekend.get("race_name", ""))
     try:
-        return await feed.start(race[0], race[1], names)
+        started = await feed.start(race[0], race[1], names)
     except (live_feed.LiveFeedError, OSError) as exc:
         logger.warning("live feed auto-start failed: %s", exc)
         feed.error = "auto-start failed: {}".format(exc)
+        if settings is not None:
+            from f1_common import notify
+
+            notify.race_event(settings, "Live feed did not start",
+                              "{}: {}".format(weekend.get("race_name") or "{}-{}".format(*race), exc))
         return None
+    if settings is not None:
+        from f1_common import notify
+
+        notify.race_event(settings, "Live feed on: {}".format(weekend.get("race_name") or "the race"),
+                          "Following the race lap by lap. Open the Live page.")
+    return started
