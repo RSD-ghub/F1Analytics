@@ -60,6 +60,11 @@ class Settings(ServiceSettings):
     # limits multiply by however many accounts someone can register.
     bernie_calls_per_user_per_day: int = 20
     bernie_calls_per_day: int = 500
+    # What Bernie looks up beyond the weekend's facts pack (lap times, past
+    # results at the circuit, head-to-heads): "rules" picks look-ups from the
+    # question with no model call, "model" lets the model choose (one extra
+    # call per turn), "off" looks nothing up. See services/bernie_lookups.py.
+    bernie_lookups: str = "rules"
 
     # Behind Caddy in production, every request arrives from the proxy's
     # address; set this so rate limits key on the real client. Leave it off

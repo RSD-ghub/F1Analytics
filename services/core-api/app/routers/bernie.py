@@ -501,6 +501,21 @@ async def _news_facts(
     return facts
 
 
+async def _lookup_facts(
+    settings: Settings, llm, question: str, season: int, round_number: int
+) -> Dict[str, Any]:
+    """What this question needs looked up beyond the weekend's pack."""
+    from app.services import bernie_lookups
+
+    ingestion_client = ServiceClient(
+        "ingestion", settings.ingestion_service_url,
+        settings.downstream_timeout_seconds,
+    )
+    return await bernie_lookups.lookup_facts(
+        ingestion_client.get, clamp_question(question), season, round_number,
+        mode=settings.bernie_lookups, llm=llm)
+
+
 async def _charge(usage: UsageStore, settings: Settings, user) -> None:
     """Spend one unit of this caller's daily allowance, or 429.
 
@@ -550,6 +565,9 @@ async def start_thread(
     facts.update(await _strategy_facts(
         settings, request.season, request.round, request.question
     ))
+    facts.update(await _lookup_facts(
+        settings, llm, request.question, request.season, request.round
+    ))
     thread = await store.create(user["_id"], request.season, request.round)
     if stream:
         return _turn_stream(bernie, store, thread, request.question, facts)
@@ -588,6 +606,9 @@ async def continue_thread(
     facts.update(await _guide_facts(settings, request.question))
     facts.update(await _strategy_facts(
         settings, thread.season, thread.round, request.question
+    ))
+    facts.update(await _lookup_facts(
+        settings, llm, request.question, thread.season, thread.round
     ))
     if stream:
         return _turn_stream(bernie, store, thread, request.question, facts)
