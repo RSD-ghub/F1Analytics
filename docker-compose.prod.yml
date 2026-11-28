@@ -68,6 +68,10 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: "${MONGO_USER}"
       MONGO_INITDB_ROOT_PASSWORD: "${MONGO_PASSWORD}"
+    # Mongo's cache otherwise takes half of the machine's memory. On a 4-8 GB
+    # server that starves FastF1 while it parses a session; 1 GB holds the
+    # working set of this app comfortably.
+    command: ["mongod", "--wiredTigerCacheSizeGB", "1"]
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -168,6 +172,9 @@ services:
       PREDICTION_SERVICE_URL: "http://prediction-service:8002"
     depends_on:
       mongodb: {condition: service_healthy}
+      # Its first reconcile asks prediction for forecasts; started earlier it
+      # logs "Name or service not known" until prediction comes up.
+      prediction-service: {condition: service_started}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8003/health').status==200 else 1)"]
       interval: 15s
