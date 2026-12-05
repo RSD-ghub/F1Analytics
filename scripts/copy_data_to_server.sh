@@ -31,7 +31,7 @@
 #   DATABASES   default "f1_ingestion f1_prediction f1_core f1_scoring"
 #   SSH / SCP   the commands to use, default ssh / scp (the tests replace them)
 #
-# Needs on the Mac: mongodump (brew install mongodb-database-tools), ssh, scp.
+# Needs on the Mac: mongodump (brew tap mongodb/brew && brew install mongodb/brew/mongodb-database-tools), ssh, scp.
 set -euo pipefail
 
 usage() {
@@ -63,7 +63,7 @@ SCP="${SCP:-scp}"
 cd "$(dirname "$0")/.."
 
 command -v mongodump >/dev/null 2>&1 || {
-  echo "error: mongodump is not installed. On a Mac: brew install mongodb-database-tools" >&2
+  echo "error: mongodump is not installed. On a Mac: brew tap mongodb/brew && brew install mongodb/brew/mongodb-database-tools" >&2
   exit 1
 }
 

@@ -50,7 +50,7 @@ dump() {
       --db "$db" --gzip --archive > "$out"
   else
     echo "error: mongodump is not installed and container '$MONGO_CONTAINER' is not running." >&2
-    echo "       On a Mac: brew install mongodb-database-tools" >&2
+    echo "       On a Mac: brew tap mongodb/brew && brew install mongodb/brew/mongodb-database-tools" >&2
     return 1
   fi
 }
