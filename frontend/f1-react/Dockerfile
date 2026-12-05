@@ -37,5 +37,8 @@ COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
 
+# 127.0.0.1, not localhost: on hosts with IPv6, localhost resolves to ::1
+# first, nginx listens on IPv4 only, and the check failed on a healthy server
+# (seen on the Oracle Ubuntu 24.04 ARM box, 5 Dec 2026).
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
-    CMD wget -qO- http://localhost/ || exit 1
+    CMD wget -qO /dev/null http://127.0.0.1/ || exit 1

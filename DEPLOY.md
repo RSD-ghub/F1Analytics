@@ -168,7 +168,7 @@ Copy the Mac's database across once, before anyone else uses the site. Run
 this **on the Mac**, from the repo folder, with the server's stack already up:
 
 ```bash
-brew install mongodb-database-tools          # once, for mongodump
+brew tap mongodb/brew && brew install mongodb/brew/mongodb-database-tools          # once, for mongodump
 scripts/copy_data_to_server.sh root@<server-ip>                    # repo in ~/f1
 scripts/copy_data_to_server.sh root@<server-ip> --remote-dir /srv/f1
 ```
