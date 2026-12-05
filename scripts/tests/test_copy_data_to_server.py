@@ -70,6 +70,8 @@ def test_copies_every_database_to_an_empty_server(tmp_path):
     # The password came from the server's .env, not from this side.
     assert "-p secret-on-server" in log
     assert "compose -f docker-compose.prod.yml restart" in log
+    # Stale answers from the empty database must not outlive the copy.
+    assert "exec f1_redis redis-cli FLUSHALL" in log
 
 
 def test_refuses_a_server_that_already_has_data(tmp_path):

@@ -151,6 +151,12 @@ for db in $databases; do
   echo "     $db  $(count "$db") documents"
 done
 
+# The Redis cache still holds answers built from the empty database (up to
+# 24 hours for some pages). mongorestore bypasses the generation bumps that
+# normally retire them, so clear it. It is only a cache; nothing is lost.
+docker exec "${REDIS_CONTAINER:-f1_redis}" redis-cli FLUSHALL >/dev/null
+echo "     cache cleared"
+
 # Services cache what they read; start them fresh on the copied data.
 docker compose -f docker-compose.prod.yml restart \
   ingestion-service prediction-service scoring-service core-api >/dev/null
